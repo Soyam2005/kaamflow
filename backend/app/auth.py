@@ -8,6 +8,7 @@ import time
 
 from fastapi import Cookie, Depends, HTTPException, Response
 from sqlalchemy import Float, ForeignKey, String, delete, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Mapped, mapped_column
 
 from . import config
@@ -66,6 +67,36 @@ def check_password(username: str, text: str) -> User:
     with _lock:
         _fails.pop(name, None)
     return user
+
+
+_new: list[float] = []
+
+
+def create_customer(username: str, name: str, text: str) -> User:
+    """Anyone can open a customer account. Managers are only added with app.users."""
+    from .db import Customer
+    from .seed import add_sample_orders
+
+    now = time.time()
+    with _lock:
+        _new[:] = [t for t in _new if t > now - 3600]
+        if len(_new) >= 60:
+            raise HTTPException(429, "Too many new accounts right now. Try again in an hour.")
+        _new.append(now)
+    with Session() as s:
+        if s.scalar(select(User.id).where(User.username == username)):
+            raise HTTPException(409, "That user name is taken. Try another one.")
+        c = Customer(name=name, since=now, upi_last4=f"{secrets.randbelow(10000):04}", past_orders=4, past_refunds=0)
+        s.add(c)
+        s.flush()
+        add_sample_orders(s, c.id, now)
+        user = User(username=username, name=name, role="customer", password=hash_password(text), customer_id=c.id)
+        s.add(user)
+        try:
+            s.commit()
+        except IntegrityError:  # two people chose the same name at the same moment
+            raise HTTPException(409, "That user name is taken. Try another one.") from None
+        return user
 
 
 def _hash(token: str) -> str:

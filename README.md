@@ -29,7 +29,7 @@ Open http://localhost:8000. If you cloned this from GitHub, build the screens fi
 
 ## The AI
 
-KaamFlow trains its own small model each time it starts. It takes a few seconds on a laptop and needs no internet or key. It reads Hindi, Hinglish and English, and says how sure it is.
+KaamFlow trains its own small model the first time it starts. It takes a few seconds on a laptop and needs no internet or key. It trains again when the practice data changes or a manager has corrected it. It reads Hindi, Hinglish and English, and says how sure it is.
 
 `python -m evals.run` scores it on two sets it has never seen. "Reason right" means it named the customer's main problem:
 
@@ -67,7 +67,9 @@ If the language model fails, KaamFlow's own model takes over.
 
 ## People
 
-Sample accounts sign in with the "Try as" buttons. To add a real one, run this in `backend`:
+Sample accounts sign in with the "Try as" buttons. Anyone can create a customer account on the sign-in page, and gets four sample orders to try. Set `SIGN_UP=0` to turn that off.
+
+Managers are never created on the website. To add one, run this in `backend`:
 
 ```
 python -m app.users manager yourname "Your Name"
@@ -104,7 +106,7 @@ read message → check order → match rules ─┬─ every rule passes ──�
 
 ## Tests
 
-`cd backend && python -m pytest` runs 36 tests. One walks through every endpoint to check it needs a sign-in. Four of them kill a real server process, one at each step including just after payment, restart it, and check the customer was paid exactly once. They pass on SQLite and Postgres.
+`cd backend && python -m pytest` runs 45 tests. One walks through every endpoint to check it needs a sign-in. Four of them kill a real server process, one at each step including just after payment, restart it, and check the customer was paid exactly once. They pass on SQLite and Postgres.
 
 ## Not done yet
 

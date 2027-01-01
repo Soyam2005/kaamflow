@@ -17,7 +17,7 @@ function App() {
   const [at, setAt] = useState(read)
   const [note, setNote] = useState(null)
   const [user, setUser] = useState(undefined) // undefined: not known yet, null: signed out
-  const [demo, setDemo] = useState(false)
+  const [start, setStart] = useState({})
   const [broken, setBroken] = useState(null)
   const timer = useRef()
   useEffect(() => { const f = () => { setAt(read()); scrollTo(0, 0) }; addEventListener('hashchange', f); return () => removeEventListener('hashchange', f) }, [])
@@ -25,7 +25,7 @@ function App() {
   const toast = useCallback(text => { clearTimeout(timer.current); setNote({ text, key: Date.now() }); timer.current = setTimeout(() => setNote(null), 4500) }, [])
   const load = useCallback(async () => {
     setBroken(null)
-    try { setDemo((await api('/start')).demo) } catch (e) { return setBroken(e) }
+    try { setStart(await api('/start')) } catch (e) { return setBroken(e) }
     try { setUser(await api('/me')) } catch { setUser(null) }
   }, [])
   useEffect(() => { load(); const out = () => setUser(u => u === undefined ? u : null); signedOut.addEventListener('out', out); return () => signedOut.removeEventListener('out', out) }, [])
@@ -36,7 +36,7 @@ function App() {
 
   if (broken) return <main className="signin"><div><div className="dialog"><Failed error={broken} retry={load} /></div></div></main>
   if (user === undefined) return null
-  if (!user) return <SignIn demo={demo} done={setUser} />
+  if (!user) return <><SignIn {...start} done={(u, fresh) => { setUser(u); if (fresh) toast('Welcome! We added 4 sample orders for you to try.') }} />{said}</>
   if (user.role === 'customer') return <Shop.Provider value={{ user, signOut, toManager: () => become({ role: 'manager' }, 'approvals') }}>
     {at.page === 'track' && at.id ? <Track key={at.id} id={at.id} go={go} toast={toast} /> : <Help key={user.name} go={go} />}{said}</Shop.Provider>
   const peek = user.demo && (id => become({ role: 'customer', request_id: id }, `track-${id}`))

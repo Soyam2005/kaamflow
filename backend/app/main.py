@@ -1,6 +1,7 @@
 """The API. Run with: uvicorn app.main:app --reload"""
 import mimetypes
 import os
+import re
 import statistics
 import time
 from contextlib import asynccontextmanager
@@ -85,6 +86,7 @@ def full(s, r: Request) -> dict:
         "message": r.message, "photo": r.photo, "english": (r.reading or {}).get("english"), "reading": {k: (r.reading or {}).get(k) for k in ("reason", "sure", "corrected")} if r.reading else None, "evidence": r.evidence, "checks": r.checks,
         "advice": r.advice, "needed_manager": r.needed_manager, "decision": r.decision, "note": r.note, "closed_at": r.closed_at, "order": order_json(r.order),
         "person": {"name": c.name, "since": c.since, "upi_last4": c.upi_last4, "past_orders": c.past_orders, "past_refunds": c.past_refunds},
+        "sample": bool(s.scalar(select(auth.User.id).where(auth.User.customer_id == c.id, auth.User.password.is_(None)))),
         "events": [{"step": e.step, "text": e.text, "at": e.at} for e in events],
     }
 
@@ -92,7 +94,7 @@ def full(s, r: Request) -> dict:
 def for_customer(s, r: Request) -> dict:
     """What a customer may see: no advice, checks, evidence, log details or staff names."""
     d = full(s, r)
-    for k in ("advice", "checks", "evidence", "english", "reading", "call", "due_at"):
+    for k in ("advice", "checks", "evidence", "english", "reading", "call", "due_at", "sample"):
         d.pop(k)
     d["person"] = {"name": d["person"]["name"], "upi_last4": d["person"]["upi_last4"]}
     d["events"] = [e if e["step"].startswith(("ask", "reply")) else {**e, "text": ""} for e in d["events"] if e["step"] != "restart"]
@@ -114,7 +116,7 @@ def health():
 # ---- sign-in --------------------------------------------------------------
 
 def who(u: auth.User) -> dict:
-    return {"name": u.name, "role": u.role, "demo": config.DEMO_LOGIN}
+    return {"name": u.name, "role": u.role, "demo": config.DEMO_LOGIN and u.password is None}
 
 
 class SignIn(BaseModel):
@@ -125,6 +127,26 @@ class SignIn(BaseModel):
 @app.post("/api/login")
 def login(body: SignIn, response: Response):
     u = auth.check_password(body.username, body.password)
+    auth.start(response, u)
+    return who(u)
+
+
+class SignUp(BaseModel):
+    name: str = Field(min_length=2, max_length=60)
+    username: str = Field(min_length=3, max_length=30)
+    password: str = Field(min_length=8, max_length=200)
+
+
+@app.post("/api/signup", status_code=201)
+def signup(body: SignUp, response: Response):
+    if not config.SIGN_UP:
+        raise HTTPException(404, "New accounts are turned off.")
+    name, username = " ".join(body.name.split()), body.username.strip().lower()
+    if len(name) < 2:
+        raise HTTPException(422, "Enter your name.")
+    if not re.fullmatch(r"[a-z0-9._]{3,30}", username):
+        raise HTTPException(422, "Use 3 to 30 letters, numbers, dots or underscores for the user name.")
+    u = auth.create_customer(username, name, body.password)
     auth.start(response, u)
     return who(u)
 
@@ -157,7 +179,7 @@ def logout(response: Response, kaamflow: str | None = Cookie(None)):
 
 @app.get("/api/start")
 def start_page():
-    return {"demo": config.DEMO_LOGIN}
+    return {"demo": config.DEMO_LOGIN, "signup": config.SIGN_UP}
 
 
 @app.get("/api/me")

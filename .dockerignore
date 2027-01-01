@@ -3,4 +3,5 @@ frontend/dist*
 **/__pycache__
 *.db*
 .env
+**/.cache
 .git

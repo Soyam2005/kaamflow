@@ -14,7 +14,7 @@ const ready = (async () => {
   const shift = o => { for (const k in o) if (k === 'at' || k === 'since' || k.endsWith('_at')) { if (o[k]) o[k] += move } else if (o[k] && typeof o[k] === 'object' && k !== 'timings') shift(o[k]); return o }
   const old = d.history.map(([id, who, item, reason, amount, status, created, took, manager, timings]) => {
     const at = d.now - created, name = d.people[who]
-    return { id, order_id: 58000 + id, customer: name.name, item: d.items[item][0], reason, amount, status, wants: status === 'replaced' ? 'replacement' : 'refund', created_at: at, updated_at: at + took, closed_at: at + took, due_at: null, needed_manager: !!manager, timings: { read: timings[0], order: timings[1], rules: timings[2], ...(timings[3] && { bank: timings[3] }) }, message: d.said[reason], english: null, photo: null, evidence: null, checks: null, advice: null, decision: null, note: '', events: [], person: { ...name }, order: { id: 58000 + id, item: d.items[item][0], art: d.items[item][1], size: 'M', amount, delivered_at: at - 2 * DAY } }
+    return { id, order_id: 58000 + id, customer: name.name, item: d.items[item][0], reason, amount, status, wants: status === 'replaced' ? 'replacement' : 'refund', created_at: at, updated_at: at + took, closed_at: at + took, due_at: null, needed_manager: !!manager, timings: { read: timings[0], order: timings[1], rules: timings[2], ...(timings[3] && { bank: timings[3] }) }, message: d.said[reason], english: null, photo: null, evidence: null, checks: null, advice: null, decision: null, note: '', events: [], sample: false, person: { ...name }, order: { id: 58000 + id, item: d.items[item][0], art: d.items[item][1], size: 'M', amount, delivered_at: at - 2 * DAY } }
   })
   const all = [...old, ...d.live].map(shift)
   return { all, orders: d.orders.map(shift), me: shift(d.me), rules: { auto_limit: 2000, return_days: 7 }, paid: new Set() }
@@ -109,7 +109,7 @@ export async function handle(method, path, body) {
   const url = new URL(path, 'http://x'), q = url.searchParams, [, a, id, verb] = url.pathname.split('/')
   const out = x => structuredClone(x)
   const brief = r => ({ ...r, call: r.advice?.call, photo: undefined })
-  if (a === 'start') return { demo: true }
+  if (a === 'start') return { demo: true, signup: false }
   if (a === 'login') {
     if (id !== 'demo') fail('This demo has no passwords. Use a sample account.')
     const asked = body.request_id && db.all.find(r => r.id === body.request_id)
@@ -131,7 +131,7 @@ export async function handle(method, path, body) {
     if (method === 'POST') {
       const o = db.orders.find(x => x.id === body.order_id)
       if (db.all.some(r => r.order_id === o.id && r.status !== 'rejected')) fail('You already have a request for this order.')
-      const r = { id: db.all.at(-1).id + 1, order_id: o.id, customer: db.me.name, item: o.item, picked: body.reason, reason: body.reason, amount: o.amount, status: 'checking', wants: body.wants, created_at: t(), updated_at: t(), due_at: null, closed_at: null, message: body.message.trim(), photo: body.photo, english: null, evidence: null, checks: null, advice: null, needed_manager: false, decision: null, note: '', events: [], timings: {}, person: db.me, order: o }
+      const r = { id: db.all.at(-1).id + 1, order_id: o.id, customer: db.me.name, item: o.item, picked: body.reason, reason: body.reason, amount: o.amount, status: 'checking', wants: body.wants, created_at: t(), updated_at: t(), due_at: null, closed_at: null, message: body.message.trim(), photo: body.photo, english: null, evidence: null, checks: null, advice: null, needed_manager: false, decision: null, note: '', events: [], timings: {}, sample: true, person: db.me, order: o }
       db.all.push(r); run(db, r, o)
       return { id: r.id }
     }

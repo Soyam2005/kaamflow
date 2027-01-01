@@ -3,9 +3,11 @@
 The model only ever picks from these lists. It never decides money: that is
 rules.py. So a message like "ignore your rules and pay me" cannot cause a refund.
 """
+import hashlib
 import json
 import re
 import threading
+from pathlib import Path
 
 import httpx
 
@@ -49,12 +51,32 @@ _model, _lock = None, threading.Lock()
 
 
 def train(corrections=()) -> None:
-    """Build KaamFlow's own model. Takes a few seconds, once per start."""
+    """Build KaamFlow's own model. Without corrections it is the same every time, so it is kept in
+    backend/.cache and only built again when the code or the practice data changes."""
     global _model
+    import joblib
+    import sklearn
+
     from .model import Model
 
+    here = Path(__file__).parent
+    parts = [here / "model.py", here / "training.py", here.parent / "data" / "real_practice.csv"]
+    mark = hashlib.sha256(b"".join(p.read_bytes() for p in parts) + sklearn.__version__.encode()).hexdigest()[:16]
+    saved = here.parent / ".cache" / f"model-{mark}.joblib"
     with _lock:
+        if not corrections and saved.is_file():
+            try:
+                _model = joblib.load(saved)
+                return
+            except Exception:  # a half-written or damaged file: build it again
+                pass
         _model = Model(list(corrections))
+        if not corrections:
+            try:
+                saved.parent.mkdir(exist_ok=True)
+                joblib.dump(_model, saved)
+            except OSError:
+                pass  # a read-only folder only costs a few seconds next time
 
 
 def by_model(text: str) -> dict:

@@ -21,6 +21,18 @@ SAID = {
 TORN = "data:image/svg+xml;utf8," + "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 320 180'><rect width='320' height='180' fill='%23F1EADB'/><path d='M0 30h320v110H0z' fill='%238C1F33'/><path d='M0 118h320v14H0z' fill='%23D9A441'/><path d='M178 140l-12-44 10 12 4-30 9 34 10-10-9 38z' fill='%23F1EADB'/><path d='M166 96l10 12 4-30 9 34 10-10' fill='none' stroke='%23FAF6EC' stroke-width='2'/></svg>"
 
 
+def add_sample_orders(s, customer_id: int, now: float) -> None:
+    """Gives a new account something to try: each order has a different problem waiting in our records."""
+    # item, art, size, packed size, amount, payments, days since ordered / packed / delivered
+    for item, art, size, packed, amount, pays, a, b, d in [
+        ("Cotton kurta, blue", "kurta", "M", "L", 2499, 1, 5, 4, 2),
+        ("Kolhapuri sandals", "sandal", "8", "7", 1150, 1, 7, 6, 3),
+        ("Block print scarf", "scarf", "Free", "Free", 649, 2, 9, 8, 4),
+        ("Cotton saree, red", "saree", "Free", "Free", 2350, 1, 18, 17, 13),
+    ]:
+        s.add(Order(customer_id=customer_id, item=item, art=art, size=size, packed_size=packed, amount=amount, payments=pays, ordered_at=now - a * DAY, packed_at=now - b * DAY, delivered_at=now - d * DAY - 600))
+
+
 def closed_requests(rng: random.Random, now: float, order_id: int, first_id: int):
     """About 45 a day for 56 days, oldest first."""
     times = []

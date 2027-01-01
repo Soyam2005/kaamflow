@@ -30,6 +30,9 @@ HTTPS = os.getenv("HTTPS", "0") == "1"
 # Shows "try it" buttons that sign in to sample accounts with no password. Turn off for real use.
 DEMO_LOGIN = os.getenv("DEMO_LOGIN", "1") == "1"
 
+# Lets anyone create a customer account.
+SIGN_UP = os.getenv("SIGN_UP", "1") == "1"
+
 # Seconds the pretend bank takes, so the tracking screen has something to show.
 BANK_DELAY = float(os.getenv("BANK_DELAY", "2"))
 STEP_DELAY = float(os.getenv("STEP_DELAY", "0.6"))

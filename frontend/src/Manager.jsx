@@ -76,7 +76,7 @@ export function Case({ id, toast, changed, back, next, peek, wide }) {
       <div>
         {r.checks && <section className="card"><h3>Refund rules</h3><ul className="checks">{r.checks.map(c => <li key={c.label}>{c.ok ? <Check size={18} color="var(--emerald)" /> : <TriangleAlert size={18} color="var(--amber)" />}<span>{c.label}</span><b className={c.ok ? 'emerald-text' : 'amber-text'}>{c.value}</b></li>)}</ul></section>}
         <section className="card"><h3>Order and customer</h3><dl>{[['Item', r.order.item], ['Delivered', day(r.order.delivered_at)], ['Refund to', `UPI ending ${r.person.upi_last4}`], ['Customer since', new Date(r.person.since * 1000).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })], ['Past orders', r.person.past_orders], ['Past refunds', r.person.past_refunds]].map(([a, b]) => <div key={a}><dt>{a}</dt><dd>{b}</dd></div>)}</dl>
-          {peek && <button className="link" onClick={() => peek(r.id)}>See what {name} sees<ChevronRight size={18} /></button>}</section>
+          {peek && r.sample && <button className="link" onClick={() => peek(r.id)}>See what {name} sees<ChevronRight size={18} /></button>}</section>
       </div>
     </div>
     {ask && <Ask kind={ask} r={r} name={name} act={act} close={() => setAsk(null)} />}
@@ -114,7 +114,7 @@ function Decision({ r, name, open, next, peek }) {
     <div><small>KF-{r.id}, order OD-{r.order_id}</small><strong className="amount">{rupees(r.amount)}</strong><h2>{r.wants === 'replacement' ? 'replacement for' : 'back to'} {r.person.name}</h2>{waiting && <p>{r.advice?.need}</p>}</div>
     {waiting ? <div><div className={`advice ${call}`}><span>{call === 'approve' ? <ShieldCheck size={22} /> : call === 'check' ? <CircleHelp size={22} /> : <X size={22} />}</span><div><h3>{r.advice?.title}</h3><p>{r.advice?.text}</p></div></div>
       <Button kind={main[0] === 'reject' ? 'danger' : 'primary'} onClick={() => open(main[0])}>{main[1]}</Button><div className="two">{rest.map(([k, l]) => <Button key={k} kind="onnavy" onClick={() => open(k)}>{l}</Button>)}</div></div> :
-      <div aria-live="polite"><Badge status={r.status} /><h3>{done[0]}</h3><p>{done[1]}</p>{r.closed_at && next && <Button onClick={next}>Next request</Button>}{r.status === 'asked' && peek && <Button kind="onnavy" onClick={() => peek(r.id)}>Open {name}'s screen to reply</Button>}</div>}
+      <div aria-live="polite"><Badge status={r.status} /><h3>{done[0]}</h3><p>{done[1]}</p>{r.closed_at && next && <Button onClick={next}>Next request</Button>}{r.status === 'asked' && peek && r.sample && <Button kind="onnavy" onClick={() => peek(r.id)}>Open {name}'s screen to reply</Button>}</div>}
   </section>
 }
 
