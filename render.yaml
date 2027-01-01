@@ -1,0 +1,12 @@
+# Free hosting on Render. The sample data starts fresh whenever the server restarts.
+services:
+  - type: web
+    name: kaamflow
+    runtime: docker
+    plan: free
+    region: singapore
+    healthCheckPath: /api/health
+    envVars:
+      - { key: HTTPS, value: "1" }
+      - { key: DEMO_LOGIN, value: "1" }
+      - { key: TZ, value: Asia/Kolkata }
