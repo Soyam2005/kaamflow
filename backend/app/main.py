@@ -204,8 +204,10 @@ def me(u: auth.User = Depends(auth.anyone)):
 def my_orders(u: auth.User = Depends(auth.customer)):
     with Session() as s:
         orders = s.scalars(select(Order).where(Order.customer_id == u.customer_id).order_by(Order.delivered_at.desc())).all()
-        latest = dict(s.execute(select(Request.order_id, func.max(Request.id)).where(Request.order_id.in_([o.id for o in orders])).group_by(Request.order_id)).all())
-        return [order_json(o) | {"request_id": latest.get(o.id)} for o in orders]
+        newest = select(func.max(Request.id)).where(Request.order_id.in_([o.id for o in orders])).group_by(Request.order_id)
+        latest = {r.order_id: r for r in s.scalars(select(Request).where(Request.id.in_(newest)))}
+        mine = lambda r: {"id": r.id, "status": r.status, "wants": r.wants, "amount": r.amount, "updated_at": r.updated_at}
+        return [order_json(o) | {"request": mine(latest[o.id]) if o.id in latest else None} for o in orders]
 
 
 class NewRequest(BaseModel):

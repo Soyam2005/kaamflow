@@ -1,5 +1,5 @@
 import { createContext, useContext, useState } from 'react'
-import { Camera, MessageCircle, Package, Phone, Wallet, X } from 'lucide-react'
+import { Camera, ChevronRight, MessageCircle, Package, Phone, Wallet, X } from 'lucide-react'
 import { api } from './api.js'
 import { Art, Badge, Button, Failed, Loading, Node, steps, useLive } from './ui.jsx'
 import { clock, day, expected, rupees, when } from './format.js'
@@ -20,12 +20,15 @@ async function shrink(file) {
 }
 
 export function Help({ go }) {
-  const orders = useLive(() => api('/my/orders'), 0, [])
+  const orders = useLive(() => api('/my/orders'), 5000, [])
   const [f, setF] = useState({ order_id: null, reason: '', message: '', wants: 'refund', photo: null })
   const [error, setError] = useState({})
   const [busy, setBusy] = useState(false)
   const put = o => { setF(x => ({ ...x, ...o })); setError({}) }
   const o = orders.data?.find(x => x.id === f.order_id)
+  const asked = (orders.data || []).filter(x => x.request).sort((a, b) => b.request.id - a.request.id)
+  // A closed request can be asked again, with more detail or a photo.
+  const open = (orders.data || []).filter(x => !x.request || x.request.status === 'rejected')
   const send = async e => {
     e.preventDefault()
     const bad = !f.order_id ? { order: 'Choose an order' } : !f.reason ? { reason: 'Choose what happened' } : f.message.trim().length < 3 ? { message: 'Tell us a little about the problem' } : null
@@ -40,10 +43,10 @@ export function Help({ go }) {
   }
   return <div className="phone"><Head go={go} /><form className="help" onSubmit={send} noValidate>
     <div className="intro"><h1>What went wrong?</h1><p>We will fix it. Write in Hindi, English or both.</p></div>
+    {asked.length > 0 && <section className="mine" aria-labelledby="mine"><h3 id="mine">Your requests</h3>{asked.map(x => <button type="button" key={x.request.id} onClick={() => go(`track-${x.request.id}`)}>
+      <Art kind={x.art} /><span><b>{x.item}</b><small>{OUTCOME(x.request)}</small></span><Badge status={x.request.status} label={LABEL[x.request.status]} /><ChevronRight size={18} /></button>)}</section>}
     <div className="main"><fieldset id="q-order"><legend>Which order?</legend><div className="orders">
-      {orders.error ? <Failed error={orders.error} retry={orders.again} /> : !orders.data ? <Loading /> : !orders.data.length ? <p>There are no recent orders on this account.</p> : orders.data.map(x => x.request_id ?
-        <button type="button" key={x.id} className="option taken" onClick={() => go(`track-${x.request_id}`)}><Art kind={x.art} /><span><b>{x.item}</b><small>You already asked about this. Track it</small></span></button> :
-        <label key={x.id} className="option"><Art kind={x.art} /><span><b>{x.item}</b><small>{x.size !== 'Free' && `Size ${x.size}, `}{rupees(x.amount)}</small><small>Delivered {day(x.delivered_at)}</small></span><input type="radio" name="order" checked={f.order_id === x.id} onChange={() => put({ order_id: x.id })} /></label>)}</div>
+      {orders.error && !orders.data ? <Failed error={orders.error} retry={orders.again} /> : !orders.data ? <Loading /> : !open.length ? <p>{asked.length ? 'You have asked about all your orders.' : 'There are no recent orders on this account.'}</p> : open.map(x => <label key={x.id} className="option"><Art kind={x.art} /><span><b>{x.item}</b><small>{x.size !== 'Free' && `Size ${x.size}, `}{rupees(x.amount)}</small><small>Delivered {day(x.delivered_at)}</small></span><input type="radio" name="order" checked={f.order_id === x.id} onChange={() => put({ order_id: x.id })} /></label>)}</div>
       {error.order && <p className="error" role="alert">{error.order}</p>}</fieldset>
     <fieldset id="q-reason"><legend>What happened?</legend>
       <div className="chips big">{[['wrong_size', 'Wrong size'], ['damaged', 'Damaged'], ['not_as_shown', 'Not as shown'], ['not_arrived', 'Not arrived'], ['other', 'Something else']].map(([k, l]) => <button type="button" className="chip" key={k} aria-pressed={f.reason === k} onClick={() => put({ reason: k })}>{l}</button>)}</div>
@@ -58,6 +61,12 @@ export function Help({ go }) {
     <div>{error.form && <p className="error" role="alert">{error.form}</p>}<Button busy={busy}>{f.wants === 'refund' ? (o ? `Ask for ${rupees(o.amount)} refund` : 'Ask for a refund') : f.wants === 'replacement' ? 'Ask for a replacement' : 'Send message'}</Button></div></div>
   </form></div>
 }
+
+const LABEL = { waiting: 'Being reviewed', asked: 'Needs your answer', rejected: 'Closed', checking: 'Checking' }
+const OUTCOME = r => ({
+  refunded: `${rupees(r.amount)} sent to your UPI, ${when(r.updated_at)}`, replaced: `Replacement arranged, ${when(r.updated_at)}`, rejected: 'Not refunded. Open to see why',
+  asked: 'We have a question for you', sending: 'Almost done', waiting: 'A manager is checking it', checking: 'We are checking your order',
+})[r.status]
 
 const SAY = {
   checking: 'We are checking your order', waiting: 'A manager is checking your refund', asked: 'We have a question for you',
@@ -79,7 +88,7 @@ export function Track({ id, go, toast }) {
     if (!text.trim()) return setError('Write your answer first')
     try { req.set(await api(`/requests/${id}/reply`, { text })); setText(''); toast('Answer sent') } catch (x) { setError(x.message) }
   }
-  return <div className="phone"><div className="status"><Head go={go} /><div className="status-in"><div aria-live="polite"><Badge status={r.status} label={{ waiting: 'Being reviewed', asked: 'Needs your answer', rejected: 'Closed' }[r.status]} /><h1>{title}</h1></div>
+  return <div className="phone"><div className="status"><Head go={go} /><div className="status-in"><div aria-live="polite"><Badge status={r.status} label={LABEL[r.status]} /><h1>{title}</h1></div>
     {r.status !== 'rejected' && <dl><div><dt>{r.wants === 'replacement' ? 'Item value' : r.status === 'refunded' ? 'You got back' : 'You get back'}</dt><dd>{rupees(r.amount)}</dd></div><div><dt>{r.closed_at ? 'Done' : 'Expected by'}</dt><dd>{r.closed_at ? when(r.closed_at) : expected(r.created_at)}</dd></div></dl>}</div></div>
     <div className="track-body"><div>
       {question && <form className="card question" onSubmit={reply}><h3>{question}</h3><textarea id="reply" rows="3" maxLength="1000" value={text} onChange={e => { setText(e.target.value); setError('') }} placeholder="Hindi or English, both are fine" aria-label="Your answer" />{error && <p className="error" role="alert">{error}</p>}<Button>Send answer</Button></form>}

@@ -120,7 +120,7 @@ export async function handle(method, path, body) {
   if (!user) fail('Please sign in.')
   if (a === 'me') return { ...user }
   if (a === 'rules') { if (method === 'PUT') db.rules = { ...body }; return { ...db.rules } }
-  if (a === 'my') return (user.name === db.me.name ? db.orders : []).map(o => ({ ...o, request_id: db.all.findLast(r => r.order_id === o.id)?.id || null })).sort((x, y) => y.delivered_at - x.delivered_at)
+  if (a === 'my') return (user.name === db.me.name ? db.orders : []).map(o => { const r = db.all.findLast(x => x.order_id === o.id); return { ...o, request: r ? { id: r.id, status: r.status, wants: r.wants, amount: r.amount, updated_at: r.updated_at } : null } }).sort((x, y) => y.delivered_at - x.delivered_at)
   if (a === 'stats') {
     const now = t(), span = q.get('days') * DAY, held = db.all.filter(r => r.status === 'waiting')
     const start = new Date(); start.setHours(0, 0, 0, 0)

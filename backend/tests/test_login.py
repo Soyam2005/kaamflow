@@ -73,7 +73,7 @@ def test_new_customer_can_sign_up_ask_and_come_back(nobody, api):
     from test_app import until
     assert new(nobody, " Soyam.14 ").json() == {"name": "Soyam M", "role": "customer", "demo": False, "view": False}
     orders = nobody.get("/api/my/orders").json()
-    assert len(orders) == 4 and all(o["request_id"] is None for o in orders)
+    assert len(orders) == 4 and all(o["request"] is None for o in orders)
     sandals = next(o["id"] for o in orders if "sandals" in o["item"])
     rid = nobody.post("/api/requests", json={"order_id": sandals, "reason": "wrong_size", "message": "Galat size aaya, refund karo", "wants": "refund"}).json()["id"]
     until(api, rid, "refunded")
@@ -81,6 +81,8 @@ def test_new_customer_can_sign_up_ask_and_come_back(nobody, api):
     nobody.post("/api/logout")
     assert nobody.post("/api/login", json={"username": "soyam.14", "password": "eight chars"}).status_code == 200
     assert nobody.get(f"/api/requests/{rid}").json()["status"] == "refunded"
+    listed = next(o["request"] for o in nobody.get("/api/my/orders").json() if o["id"] == sandals)
+    assert (listed["id"], listed["status"], listed["amount"]) == (rid, "refunded", 1150)
 
 
 def test_sign_up_never_makes_a_manager(nobody):
