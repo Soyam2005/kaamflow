@@ -17,6 +17,9 @@ services:
       DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD}@db:5432/kaamflow
       TZ: Asia/Kolkata
       DEMO_LOGIN: ${DEMO_LOGIN:-1}
+      MANAGER_USERNAME: ${MANAGER_USERNAME:-admin}
+      MANAGER_NAME: ${MANAGER_NAME:-Manager}
+      MANAGER_PASSWORD: ${MANAGER_PASSWORD:-}
       SIGN_UP: ${SIGN_UP:-1}
       HTTPS: ${HTTPS:-0}
       LLM_API_KEY: ${LLM_API_KEY:-}

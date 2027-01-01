@@ -30,6 +30,11 @@ HTTPS = os.getenv("HTTPS", "0") == "1"
 # Shows "try it" buttons that sign in to sample accounts with no password. Turn off for real use.
 DEMO_LOGIN = os.getenv("DEMO_LOGIN", "1") == "1"
 
+# Your own manager account. Once a manager with a password exists, the sample manager can only look.
+MANAGER_USERNAME = os.getenv("MANAGER_USERNAME", "admin").strip().lower()
+MANAGER_NAME = os.getenv("MANAGER_NAME", "Manager").strip()
+MANAGER_PASSWORD = os.getenv("MANAGER_PASSWORD", "")
+
 # Lets anyone create a customer account.
 SIGN_UP = os.getenv("SIGN_UP", "1") == "1"
 

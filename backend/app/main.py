@@ -48,6 +48,7 @@ async def lifespan(app: FastAPI):
         config.STEP_DELAY = config.BANK_DELAY = 0
         seed(app.state.engine)
         config.STEP_DELAY, config.BANK_DELAY = delays
+    auth.add_owner()
     app.state.recovered = app.state.engine.recover()
     yield
     close()
@@ -101,6 +102,14 @@ def for_customer(s, r: Request) -> dict:
     return d
 
 
+def seen_by(u: auth.User) -> list:
+    """Visitors looking around never see requests from people who made their own account."""
+    if not auth.view_only(u):
+        return []
+    real = select(auth.User.customer_id).where(auth.User.password.is_not(None), auth.User.customer_id.is_not(None))
+    return [Request.order_id.in_(select(Order.id).where(Order.customer_id.not_in(real)))]
+
+
 def need(s, request_id: int) -> Request:
     r = s.get(Request, request_id)
     if not r:
@@ -116,7 +125,7 @@ def health():
 # ---- sign-in --------------------------------------------------------------
 
 def who(u: auth.User) -> dict:
-    return {"name": u.name, "role": u.role, "demo": config.DEMO_LOGIN and u.password is None}
+    return {"name": u.name, "role": u.role, "demo": config.DEMO_LOGIN and u.password is None, "view": auth.view_only(u)}
 
 
 class SignIn(BaseModel):
@@ -179,7 +188,9 @@ def logout(response: Response, kaamflow: str | None = Cookie(None)):
 
 @app.get("/api/start")
 def start_page():
-    return {"demo": config.DEMO_LOGIN, "signup": config.SIGN_UP}
+    with Session() as s:
+        owner = s.scalar(select(auth.User.id).where(auth.User.role == "manager", auth.User.password.is_not(None)).limit(1))
+    return {"demo": config.DEMO_LOGIN, "signup": config.SIGN_UP, "view": owner is not None}
 
 
 @app.get("/api/me")
@@ -223,7 +234,12 @@ def create(body: NewRequest, tasks: BackgroundTasks, u: auth.User = Depends(auth
 @app.get("/api/requests/{request_id}")
 def one(request_id: int, u: auth.User = Depends(auth.anyone)):
     with Session() as s:
-        return full(s, need(s, request_id)) if u.role == "manager" else for_customer(s, mine(s, request_id, u))
+        if u.role == "manager":
+            r = need(s, request_id)
+            if not s.scalar(select(Request.id).where(Request.id == r.id, *seen_by(u))):
+                raise HTTPException(404, "We could not find that request.")
+            return full(s, r)
+        return for_customer(s, mine(s, request_id, u))
 
 
 def mine(s, request_id: int, u: auth.User) -> Request:
@@ -259,7 +275,7 @@ class Decision(BaseModel):
 
 
 @app.post("/api/requests/{request_id}/decision")
-def decision(request_id: int, body: Decision, tasks: BackgroundTasks, u: auth.User = Depends(auth.manager)):
+def decision(request_id: int, body: Decision, tasks: BackgroundTasks, u: auth.User = Depends(auth.decider)):
     note = body.note.strip()
     if body.action != "approve" and not note:
         raise HTTPException(422, "Write a short note for the customer.")
@@ -285,7 +301,7 @@ class Reason(BaseModel):
 
 
 @app.put("/api/requests/{request_id}/reason")
-def change_reason(request_id: int, body: Reason, u: auth.User = Depends(auth.manager)):
+def change_reason(request_id: int, body: Reason, u: auth.User = Depends(auth.decider)):
     with Session() as s:
         r = need(s, request_id)
         if r.status not in ("waiting", "asked") or r.decision:
@@ -301,7 +317,7 @@ GROUPS = {"waiting": ["waiting"], "checking": ["checking", "sending", "asked"], 
 @app.get("/api/requests")
 def many(days: int = Query(1, ge=1, le=90), status: str = "all", q: str = Query("", max_length=80), limit: int = Query(9, ge=1, le=100), u: auth.User = Depends(auth.manager)):
     with Session() as s:
-        base = select(Request).join(Order, Request.order_id == Order.id).join(Customer, Order.customer_id == Customer.id)
+        base = select(Request).join(Order, Request.order_id == Order.id).join(Customer, Order.customer_id == Customer.id).where(*seen_by(u))
         if status != "waiting":
             base = base.where(Request.created_at >= time.time() - days * DAY)
         if q.strip():
@@ -319,8 +335,8 @@ def many(days: int = Query(1, ge=1, le=90), status: str = "all", q: str = Query(
         return {"items": [brief(r) for r in s.scalars(base.order_by(order).limit(limit))], "counts": groups}
 
 
-def _window(s, start: float, end: float) -> dict:
-    rows = s.execute(select(Request.status, Request.amount, Request.needed_manager, Request.created_at, Request.closed_at, Request.reason, Request.timings).where(Request.created_at >= start, Request.created_at < end)).all()
+def _window(s, start: float, end: float, only: list) -> dict:
+    rows = s.execute(select(Request.status, Request.amount, Request.needed_manager, Request.created_at, Request.closed_at, Request.reason, Request.timings).where(Request.created_at >= start, Request.created_at < end, *only)).all()
     refunded = [r for r in rows if r.status == "refunded"]
     alone = [r for r in rows if r.closed_at and not r.needed_manager]
     quick = [r.closed_at - r.created_at for r in refunded if not r.needed_manager]
@@ -340,16 +356,16 @@ def _window(s, start: float, end: float) -> dict:
 @app.get("/api/stats")
 def stats(days: int = Query(1, ge=1, le=28), tz: int = Query(330, ge=-900, le=900), u: auth.User = Depends(auth.manager)):
     """tz is the viewer's minutes ahead of UTC, so 'Thursday' means their Thursday."""
-    now = time.time()
+    now, only = time.time(), seen_by(u)
     with Session() as s:
-        held = s.execute(select(func.count(), func.coalesce(func.sum(Request.amount), 0), func.min(Request.created_at)).where(Request.status == "waiting")).one()
+        held = s.execute(select(func.count(), func.coalesce(func.sum(Request.amount), 0), func.min(Request.created_at)).where(Request.status == "waiting", *only)).one()
         midnight = (now + tz * 60) // DAY * DAY - tz * 60
         week = []
         for d in range(6, -1, -1):
             a = midnight - d * DAY
-            n, m = s.execute(select(func.count(), func.count().filter(Request.needed_manager)).where(Request.created_at >= a, Request.created_at < a + DAY)).one()
+            n, m = s.execute(select(func.count(), func.count().filter(Request.needed_manager)).where(Request.created_at >= a, Request.created_at < a + DAY, *only)).one()
             week.append({"start": a, "alone": n - m, "manager": m})
-        return {"now": _window(s, now - days * DAY, now + 1), "before": _window(s, now - 2 * days * DAY, now - days * DAY), "waiting": {"count": held[0], "amount": held[1], "oldest": held[2]}, "week": week}
+        return {"now": _window(s, now - days * DAY, now + 1, only), "before": _window(s, now - 2 * days * DAY, now - days * DAY, only), "waiting": {"count": held[0], "amount": held[1], "oldest": held[2]}, "week": week}
 
 
 class RulesBody(BaseModel):
@@ -365,7 +381,7 @@ def get_rules(u: auth.User = Depends(auth.manager)):
 
 
 @app.put("/api/rules")
-def put_rules(body: RulesBody, u: auth.User = Depends(auth.manager)):
+def put_rules(body: RulesBody, u: auth.User = Depends(auth.decider)):
     with Session() as s:
         r = s.get(Rules, 1)
         r.auto_limit, r.return_days = body.auto_limit, body.return_days

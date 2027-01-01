@@ -69,11 +69,13 @@ If the language model fails, KaamFlow's own model takes over.
 
 Sample accounts sign in with the "Try as" buttons. Anyone can create a customer account on the sign-in page, and gets four sample orders to try. Set `SIGN_UP=0` to turn that off.
 
-Managers are never created on the website. To add one, run this in `backend`:
+Managers are never created on the website. Set `MANAGER_USERNAME` and `MANAGER_PASSWORD` in `.env` (or in your host's settings), or run this in `backend`:
 
 ```
 python -m app.users manager yourname "Your Name"
 ```
+
+**Once a real manager exists, the sample manager is view only.** Visitors can look at the manager screens but cannot approve, reject or change anything, and never see requests from people who made their own account.
 
 Set `DEMO_LOGIN=0` in `.env` to remove the sample accounts' buttons.
 
@@ -106,7 +108,7 @@ read message → check order → match rules ─┬─ every rule passes ──�
 
 ## Tests
 
-`cd backend && python -m pytest` runs 45 tests. One walks through every endpoint to check it needs a sign-in. Four of them kill a real server process, one at each step including just after payment, restart it, and check the customer was paid exactly once. They pass on SQLite and Postgres.
+`cd backend && python -m pytest` runs 49 tests. One walks through every endpoint to check it needs a sign-in. Four of them kill a real server process, one at each step including just after payment, restart it, and check the customer was paid exactly once. They pass on SQLite and Postgres.
 
 ## Not done yet
 

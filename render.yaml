@@ -9,4 +9,6 @@ services:
     envVars:
       - { key: HTTPS, value: "1" }
       - { key: DEMO_LOGIN, value: "1" }
+      - { key: MANAGER_USERNAME, sync: false } # typed into Render, never kept in the code
+      - { key: MANAGER_PASSWORD, sync: false }
       - { key: TZ, value: Asia/Kolkata }

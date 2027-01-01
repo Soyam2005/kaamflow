@@ -1,7 +1,7 @@
-import { useDeferredValue, useEffect, useState } from 'react'
-import { ArrowLeft, Check, ChevronRight, CircleHelp, Clock, LayoutDashboard, RefreshCw, Search, ShieldCheck, TriangleAlert, Wallet, X } from 'lucide-react'
+import { useContext, useDeferredValue, useEffect, useState } from 'react'
+import { ArrowLeft, Check, ChevronRight, CircleHelp, Clock, Eye, LayoutDashboard, RefreshCw, Search, ShieldCheck, TriangleAlert, Wallet, X } from 'lucide-react'
 import { api } from './api.js'
-import { Badge, Button, Dialog, Failed, Journey, Loading, useLive } from './ui.jsx'
+import { Badge, Button, Dialog, Failed, Journey, Loading, Me, useLive } from './ui.jsx'
 import { REASON, clock, day, first, mins, now, rupees, span, when } from './format.js'
 
 // ---------- approvals
@@ -83,7 +83,10 @@ export function Case({ id, toast, changed, back, next, peek, wide }) {
   </article>
 }
 
+const ViewOnly = () => <p className="viewonly"><Eye size={18} />You are looking around. Only the shop's manager can decide.</p>
+
 function Reading({ r, name, save }) {
+  const { view } = useContext(Me)
   const [open, setOpen] = useState(false)
   const [error, setError] = useState('')
   const g = r.reading
@@ -92,12 +95,13 @@ function Reading({ r, name, save }) {
     try { save(await api(`/requests/${r.id}/reason`, { reason }, 'PUT')); setOpen(false) } catch (x) { setError(x.message) }
   }
   const text = g.corrected ? `You marked this as: ${REASON[g.corrected]}` : g.sure == null ? r.english : `KaamFlow read this as: ${REASON[g.reason]}, ${Math.round(g.sure * 100)}% sure`
-  return <div className="reading"><p>{text}</p>{['waiting', 'asked'].includes(r.status) && !r.decision && <button className="link" onClick={() => setOpen(true)}>Change</button>}
+  return <div className="reading"><p>{text}</p>{['waiting', 'asked'].includes(r.status) && !r.decision && !view && <button className="link" onClick={() => setOpen(true)}>Change</button>}
     {open && <Dialog title="What is this really about?" onClose={() => setOpen(false)}><p>KaamFlow will check {name}'s order again, and learn from your answer.</p>
       <div className="reasons">{Object.entries(REASON).map(([k, l]) => <Button key={k} kind="secondary" aria-pressed={r.reason === k} onClick={() => pick(k)}>{l}{r.reason === k && <Check size={18} />}</Button>)}</div>{error && <p className="error" role="alert">{error}</p>}</Dialog>}</div>
 }
 
 function Decision({ r, name, open, next, peek }) {
+  const { view } = useContext(Me)
   const waiting = r.status === 'waiting', call = r.advice?.call
   const buy = r.wants === 'replacement' ? 'Approve replacement' : `Approve ${rupees(r.amount)} refund`
   const main = { approve: ['approve', buy], check: ['ask', `Ask ${name} a question`], reject: ['reject', 'Reject request'] }[call] || ['approve', buy]
@@ -113,7 +117,7 @@ function Decision({ r, name, open, next, peek }) {
   return <section className="decision">
     <div><small>KF-{r.id}, order OD-{r.order_id}</small><strong className="amount">{rupees(r.amount)}</strong><h2>{r.wants === 'replacement' ? 'replacement for' : 'back to'} {r.person.name}</h2>{waiting && <p>{r.advice?.need}</p>}</div>
     {waiting ? <div><div className={`advice ${call}`}><span>{call === 'approve' ? <ShieldCheck size={22} /> : call === 'check' ? <CircleHelp size={22} /> : <X size={22} />}</span><div><h3>{r.advice?.title}</h3><p>{r.advice?.text}</p></div></div>
-      <Button kind={main[0] === 'reject' ? 'danger' : 'primary'} onClick={() => open(main[0])}>{main[1]}</Button><div className="two">{rest.map(([k, l]) => <Button key={k} kind="onnavy" onClick={() => open(k)}>{l}</Button>)}</div></div> :
+      <Button kind={main[0] === 'reject' ? 'danger' : 'primary'} disabled={view} onClick={() => open(main[0])}>{main[1]}</Button><div className="two">{rest.map(([k, l]) => <Button key={k} kind="onnavy" disabled={view} onClick={() => open(k)}>{l}</Button>)}</div>{view && <ViewOnly />}</div> :
       <div aria-live="polite"><Badge status={r.status} /><h3>{done[0]}</h3><p>{done[1]}</p>{r.closed_at && next && <Button onClick={next}>Next request</Button>}{r.status === 'asked' && peek && r.sample && <Button kind="onnavy" onClick={() => peek(r.id)}>Open {name}'s screen to reply</Button>}</div>}
   </section>
 }
@@ -212,6 +216,7 @@ const Ranked = ({ rows, best }) => { const top = Math.max(1, ...rows.map(r => r[
 // ---------- rules
 
 export function RulesPage({ toast }) {
+  const { view } = useContext(Me)
   const load = useLive(() => api('/rules'), 0, [])
   const [f, setF] = useState(null)
   const [error, setError] = useState('')
@@ -228,9 +233,9 @@ export function RulesPage({ toast }) {
   }
   return <div className="page narrow"><header className="page-head"><div><h1>Refund rules</h1><p>KaamFlow pays on its own only when every rule passes.</p></div></header>
     {!v ? load.error ? <Failed error={load.error} retry={load.again} /> : <Loading /> : <form className="card rules" onSubmit={save} noValidate>
-      <label>Pay without a manager up to<span className="field"><b>₹</b><input id="auto-limit" inputMode="numeric" value={v.auto_limit} onChange={e => setF({ ...v, auto_limit: e.target.value })} /></span><small>Refunds above this come to you, even when everything else passes.</small></label>
-      <label>Accept returns for<span className="field"><input id="return-days" inputMode="numeric" value={v.return_days} onChange={e => setF({ ...v, return_days: e.target.value })} /><b>days</b></span><small>Counted from delivery. Missing parcels and double charges are not limited.</small></label>
+      <label>Pay without a manager up to<span className="field"><b>₹</b><input id="auto-limit" disabled={view} inputMode="numeric" value={v.auto_limit} onChange={e => setF({ ...v, auto_limit: e.target.value })} /></span><small>Refunds above this come to you, even when everything else passes.</small></label>
+      <label>Accept returns for<span className="field"><input id="return-days" disabled={view} inputMode="numeric" value={v.return_days} onChange={e => setF({ ...v, return_days: e.target.value })} /><b>days</b></span><small>Counted from delivery. Missing parcels and double charges are not limited.</small></label>
       <div><h3>Always checked</h3><ul className="checks">{['Our records agree with the customer', 'The message matches the chosen reason', 'The order was not refunded before'].map(x => <li key={x}><Check size={18} color="var(--emerald)" /><span>{x}</span></li>)}</ul></div>
-      {error && <p className="error" role="alert">{error}</p>}<Button busy={busy}>Save rules</Button></form>}
+      {error && <p className="error" role="alert">{error}</p>}{view ? <ViewOnly /> : <Button busy={busy}>Save rules</Button>}</form>}
   </div>
 }

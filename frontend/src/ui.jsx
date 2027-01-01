@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { createContext, useCallback, useEffect, useRef, useState } from 'react'
 import { Check, Clock, LoaderCircle, MessageCircle, TriangleAlert, X } from 'lucide-react'
 import { STATUS, clock } from './format.js'
+
+export const Me = createContext({}) // who is signed in, for the manager screens
 
 export function Logo({ size = 32 }) {
   return <svg width={size} height={size} viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M7 27V14a9 9 0 0 1 18 0v4" stroke="#FAF6EC" strokeWidth="5" strokeLinecap="round" /><circle cx="25" cy="25" r="4" fill="#3CC492" /></svg>

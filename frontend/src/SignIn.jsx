@@ -3,7 +3,7 @@ import { Inbox, Smartphone } from 'lucide-react'
 import { api } from './api.js'
 import { Button, Logo } from './ui.jsx'
 
-export function SignIn({ demo, signup, done }) {
+export function SignIn({ demo, signup, view, done }) {
   const [fresh, setFresh] = useState(false) // creating an account
   const [f, setF] = useState({ name: '', username: '', password: '' })
   const [error, setError] = useState('')
@@ -32,7 +32,7 @@ export function SignIn({ demo, signup, done }) {
       <Button busy={busy === 'form'}>{fresh ? 'Create account' : 'Sign in'}</Button>
       {signup && <button type="button" className="link" onClick={() => { setFresh(!fresh); setError('') }}>{fresh ? 'I already have an account' : 'New here? Create an account'}</button>}</form>
     {demo && <section><p>Just looking? Use a sample account. No password needed.</p><div className="two">
-      <Button kind="onnavy" busy={busy === 'manager'} onClick={() => enter('manager', '/login/demo', { role: 'manager' })}><Inbox size={20} />Try as manager</Button>
+      <Button kind="onnavy" busy={busy === 'manager'} onClick={() => enter('manager', '/login/demo', { role: 'manager' })}><Inbox size={20} />{view ? 'View as manager' : 'Try as manager'}</Button>
       <Button kind="onnavy" busy={busy === 'customer'} onClick={() => enter('customer', '/login/demo', { role: 'customer' })}><Smartphone size={20} />Try as customer</Button></div></section>}
   </div></main>
 }

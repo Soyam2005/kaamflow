@@ -5,7 +5,7 @@ import '@fontsource-variable/anek-latin'
 import '@fontsource-variable/anek-devanagari'
 import './styles.css'
 import { api, signedOut } from './api.js'
-import { Failed, Logo, useLive } from './ui.jsx'
+import { Failed, Logo, Me, useLive } from './ui.jsx'
 import { Approvals, Case, Requests, RulesPage } from './Manager.jsx'
 import { Help, Shop, Track } from './Customer.jsx'
 import { SignIn } from './SignIn.jsx'
@@ -41,9 +41,9 @@ function App() {
     {at.page === 'track' && at.id ? <Track key={at.id} id={at.id} go={go} toast={toast} /> : <Help key={user.name} go={go} />}{said}</Shop.Provider>
   const peek = user.demo && (id => become({ role: 'customer', request_id: id }, `track-${id}`))
   const here = at.page === 'request' ? 'requests' : ['requests', 'rules'].includes(at.page) ? at.page : 'approvals'
-  return <div className="app"><Nav here={here} go={go} user={user} signOut={signOut} shop={user.demo && (() => become({ role: 'customer' }, 'help'))} /><main>
+  return <Me.Provider value={user}><div className="app"><Nav here={here} go={go} user={user} signOut={signOut} shop={user.demo && (() => become({ role: 'customer' }, 'help'))} /><main>
     {here === 'requests' ? (at.page === 'request' && at.id ? <Case key={at.id} wide id={at.id} toast={toast} back={() => go('requests')} peek={peek} /> : <Requests go={go} />) :
-      here === 'rules' ? <RulesPage toast={toast} /> : <Approvals id={at.id} go={go} toast={toast} peek={peek} />}</main>{said}</div>
+      here === 'rules' ? <RulesPage toast={toast} /> : <Approvals id={at.id} go={go} toast={toast} peek={peek} />}</main>{said}</div></Me.Provider>
 }
 
 function Nav({ here, go, user, signOut, shop }) {
@@ -51,7 +51,7 @@ function Nav({ here, go, user, signOut, shop }) {
   return <nav className="rail" aria-label="Main"><div className="brand"><Logo /><b>KaamFlow</b></div>
     {NAV.map(([k, l, I]) => <a key={k} href={`#${k}`} aria-current={here === k ? 'page' : undefined} onClick={e => { e.preventDefault(); go(k) }}><I size={20} /><span>{l}</span>{k === 'approvals' && n > 0 && <em>{n}</em>}</a>)}
     {shop && <button className="shop" onClick={shop}><Smartphone size={20} /><span>Customer view</span></button>}
-    <div className={`me ${shop ? '' : 'shop'}`}><span><b>{user.name}</b><small>Support manager</small></span><button onClick={signOut} aria-label="Sign out" title="Sign out"><LogOut size={20} /></button></div></nav>
+    <div className={`me ${shop ? '' : 'shop'}`}><span><b>{user.name}</b><small>{user.view ? 'Sample, view only' : 'Support manager'}</small></span><button onClick={signOut} aria-label="Sign out" title="Sign out"><LogOut size={20} /></button></div></nav>
 }
 
 createRoot(document.getElementById('root')).render(<App />)

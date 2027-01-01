@@ -77,6 +77,8 @@ def create_customer(username: str, name: str, text: str) -> User:
     from .db import Customer
     from .seed import add_sample_orders
 
+    if config.MANAGER_PASSWORD and username == config.MANAGER_USERNAME:
+        raise HTTPException(409, "That user name is taken. Try another one.")
     now = time.time()
     with _lock:
         _new[:] = [t for t in _new if t > now - 3600]
@@ -133,6 +135,41 @@ def manager(user: User = Depends(anyone)) -> User:
     if user.role != "manager":
         raise HTTPException(403, "Only managers can do this.")
     return user
+
+
+def view_only(user: User) -> bool:
+    """The sample manager may only look once the shop has a manager with a password."""
+    if user.role != "manager" or user.password is not None:
+        return False
+    with Session() as s:
+        return s.scalar(select(User.id).where(User.role == "manager", User.password.is_not(None)).limit(1)) is not None
+
+
+def decider(user: User = Depends(manager)) -> User:
+    """A manager who may change things."""
+    if view_only(user):
+        raise HTTPException(403, "You can look around, but only the shop's manager can change things.")
+    return user
+
+
+def add_owner() -> None:
+    """Create or update the manager named in the settings, each time the app starts."""
+    text, name = config.MANAGER_PASSWORD, config.MANAGER_USERNAME
+    if not text:
+        return
+    if len(text) < 10:
+        raise SystemExit("MANAGER_PASSWORD needs at least 10 characters.")
+    with Session() as s:
+        user = s.scalar(select(User).where(User.username == name))
+        if user and (user.role != "manager" or user.password is None):
+            raise SystemExit(f"MANAGER_USERNAME '{name}' already belongs to another account. Choose another name.")
+        if not user or not password_ok(text, user.password):
+            user = user or User(username=name, role="manager")
+            user.name, user.password = config.MANAGER_NAME, hash_password(text)
+            s.add(user)
+            s.flush()
+            s.execute(delete(Login).where(Login.user_id == user.id))  # a new password signs out old sessions
+            s.commit()
 
 
 def customer(user: User = Depends(anyone)) -> User:

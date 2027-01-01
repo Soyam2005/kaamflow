@@ -42,7 +42,7 @@ def test_customer_sees_only_their_own_and_nothing_internal(api, shopper):
 def test_password_sign_in_and_out(nobody):
     from app.db import Session
     with Session() as s:
-        s.add(auth.User(username="meena", name="Meena", role="manager", password=auth.hash_password("a long password")))
+        s.add(auth.User(username="meena", name="Meena", role="customer", password=auth.hash_password("a long password")))
         s.commit()
     assert nobody.post("/api/login", json={"username": "meena", "password": "wrong"}).status_code == 401
     r = nobody.post("/api/login", json={"username": " Meena", "password": "a long password"})
@@ -71,7 +71,7 @@ def new(c, username="soyam.14", name="Soyam M", password="eight chars"):
 
 def test_new_customer_can_sign_up_ask_and_come_back(nobody, api):
     from test_app import until
-    assert new(nobody, " Soyam.14 ").json() == {"name": "Soyam M", "role": "customer", "demo": False}
+    assert new(nobody, " Soyam.14 ").json() == {"name": "Soyam M", "role": "customer", "demo": False, "view": False}
     orders = nobody.get("/api/my/orders").json()
     assert len(orders) == 4 and all(o["request_id"] is None for o in orders)
     sandals = next(o["id"] for o in orders if "sandals" in o["item"])
@@ -104,3 +104,67 @@ def test_nobody_can_take_over_a_sample_account_with_a_password(nobody, api):
     order = nobody.get("/api/my/orders").json()[0]["id"]
     rid = nobody.post("/api/requests", json={"order_id": order, "reason": "wrong_size", "message": "size galat", "wants": "refund"}).json()["id"]
     assert nobody.post("/api/login/demo", json={"role": "customer", "request_id": rid}).status_code == 404
+
+
+@pytest.fixture
+def owner(server, monkeypatch):
+    """A shop with a real manager, as on the live site. Removed afterwards."""
+    from app.db import Session
+    from app.main import app
+    monkeypatch.setattr(config, "MANAGER_USERNAME", "boss")
+    monkeypatch.setattr(config, "MANAGER_PASSWORD", "a good long one")
+    auth.add_owner()
+    c = TestClient(app)
+    assert c.post("/api/login", json={"username": "boss", "password": "a good long one"}).json()["view"] is False
+    yield c
+    with Session() as s:
+        u = s.scalar(auth.select(auth.User).where(auth.User.username == "boss"))
+        s.execute(auth.delete(auth.Login).where(auth.Login.user_id == u.id))
+        s.delete(u)
+        s.commit()
+
+
+def waiting_request(c, name):
+    from test_app import until
+    new(c, name)
+    order = c.get("/api/my/orders").json()[0]["id"]
+    rid = c.post("/api/requests", json={"order_id": order, "reason": "wrong_size", "message": "size galat aaya", "wants": "refund"}).json()["id"]
+    return until(c, rid, "waiting")["id"]
+
+
+def test_visitors_look_but_only_the_owner_changes(owner, nobody, api):
+    visitor = signed_in(role="manager")
+    assert visitor.get("/api/me").json()["view"] is True and nobody.get("/api/start").json()["view"] is True
+    assert visitor.get("/api/requests").status_code == visitor.get("/api/stats").status_code == visitor.get("/api/rules").status_code == 200
+    rid = waiting_request(nobody, "owner.test")
+    for method, path, body in [("POST", f"/api/requests/{rid}/decision", {"action": "approve"}), ("POST", f"/api/requests/{rid}/decision", {"action": "ask", "note": "hi"}), ("PUT", f"/api/requests/{rid}/reason", {"reason": "other"}), ("PUT", "/api/rules", {"auto_limit": 99999, "return_days": 60})]:
+        assert visitor.request(method, path, json=body).status_code == 403
+        assert api.request(method, path, json=body).status_code == 403  # a session from before is held back too
+    assert owner.post(f"/api/requests/{rid}/decision", json={"action": "approve"}).status_code == 200
+
+
+def test_visitors_never_see_real_peoples_requests(owner, nobody):
+    visitor, rid = signed_in(role="manager"), waiting_request(nobody, "private.two")
+    ids = lambda c: [r["id"] for r in c.get("/api/requests?status=waiting&limit=100").json()["items"]]
+    assert rid in ids(owner) and rid not in ids(visitor)
+    assert visitor.get(f"/api/requests/{rid}").status_code == 404 and owner.get(f"/api/requests/{rid}").status_code == 200
+    assert visitor.get("/api/stats").json()["waiting"]["count"] == len(ids(visitor))
+
+
+def test_owner_settings_are_safe(server, monkeypatch, nobody):
+    monkeypatch.setattr(config, "MANAGER_PASSWORD", "short")
+    with pytest.raises(SystemExit):
+        auth.add_owner()
+    monkeypatch.setattr(config, "MANAGER_PASSWORD", "a good long one")
+    monkeypatch.setattr(config, "MANAGER_USERNAME", "arjun")
+    with pytest.raises(SystemExit):
+        auth.add_owner()
+    monkeypatch.setattr(config, "MANAGER_USERNAME", "theowner")
+    assert new(nobody, "theowner").status_code == 409
+
+
+def test_changing_the_owner_password_signs_out_the_old_one(owner, monkeypatch, nobody):
+    monkeypatch.setattr(config, "MANAGER_PASSWORD", "another long one")
+    auth.add_owner()
+    assert owner.get("/api/me").status_code == 401
+    assert nobody.post("/api/login", json={"username": "boss", "password": "another long one"}).status_code == 200
